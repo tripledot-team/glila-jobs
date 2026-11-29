@@ -1,1 +1,22 @@
-{"name":"glila-jobs","private":true,"version":"1.0.0","dependencies":{"@supabase/supabase-js":"2.45.4","playwright":"1.49.1"}}
+{
+  "name": "eye-for-an-eye-tickets",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Eye for an Eye Jerusalem screening: website, seat booking, Stripe payments, accounts and admin list.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "build": "node unpack.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "adm-zip": "^0.5.16",
+    "express": "^4.21.2",
+    "pdfkit": "^0.15.2",
+    "pg": "^8.13.1",
+    "qrcode": "^1.5.4",
+    "stripe": "^23.2.0"
+  }
+}

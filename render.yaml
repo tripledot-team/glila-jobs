@@ -1,0 +1,39 @@
+# Render reads this file and sets everything up by itself (free plan).
+# You only type in the secret values when Render asks for them.
+services:
+  - type: web
+    name: eyeforaneye
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/config
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: eyeforaneye-db
+          property: connectionString
+      - key: STRIPE_API_KEY
+        sync: false
+      - key: STRIPE_PUBLISHABLE_KEY
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: BASE_URL
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        value: "Eye for an Eye <tickets@tripledot.team>"
+
+databases:
+  - name: eyeforaneye-db
+    plan: free
+    region: frankfurt
