@@ -147,7 +147,65 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), (req,
   res.json({ received: true });
 });
 
-app.use(express.json({ limit: '50kb' }));
+/* ================= tickets@ inbox ================= */
+const INBOUND_SECRET = process.env.INBOUND_SECRET || '';
+const MAIL_FROM = process.env.EMAIL_FROM || `Eye for an Eye <${CFG.contact.email}>`;
+const Mail = require('./mail')({ PG, dataDir: path.join(__dirname, 'data'), from: { raw: MAIL_FROM, parsed: (() => { const m = MAIL_FROM.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>/); return m ? { name: m[1].trim(), address: m[2].trim() } : { name: '', address: MAIL_FROM.trim() }; })() },
+  signature: process.env.EMAIL_SIGNATURE || `Eye for an Eye · Jerusalem tickets<br>Kings Kosher Films × tripledot team<br><a href="https://tickets.tripledot.team">tickets.tripledot.team</a> · WhatsApp ${CFG.contact.whatsappLabel}` });
+const okSecret = s => !!INBOUND_SECRET && typeof s === 'string' && s.length === INBOUND_SECRET.length && crypto.timingSafeEqual(Buffer.from(s), Buffer.from(INBOUND_SECRET));
+// the Cloudflare Email Worker posts every email sent to tickets@ here, as raw MIME
+app.post('/api/inbound', express.raw({ type: () => true, limit: '30mb' }), async (req, res) => {
+  if (!okSecret(req.get('x-inbound-secret'))) return res.status(401).send('no');
+  try { const m = await Mail.receive(req.body, { from: req.get('x-mail-from') || '' }); console.log('Mail received:', m.subject); res.json({ ok: true, id: m.id }); }
+  catch (e) { console.error('! Could not store incoming mail:', e.message); res.status(500).send('error'); }
+});
+const jsonSmall = express.json({ limit: '50kb' }), jsonMail = express.json({ limit: '45mb' });
+app.use((req, res, next) => (req.path === '/api/mail/send' || req.path === '/api/mail/draft' ? jsonMail : jsonSmall)(req, res, next));
+const mailErr = (res, e) => res.status(400).json({ error: e.message || 'Something went wrong.', draftId: e.draftId || undefined });
+app.get('/api/mail/counts', requireAdmin, async (req, res) => { try { res.json({ counts: await Mail.counts(), inbound: !!INBOUND_SECRET, sending: !!process.env.RESEND_API_KEY, address: CFG.contact.email }); } catch (e) { mailErr(res, e); } });
+app.get('/api/mail/list', requireAdmin, async (req, res) => {
+  try { res.json(await Mail.list({ folder: String(req.query.folder || 'inbox'), q: String(req.query.q || '').slice(0, 100), limit: Math.min(100, +req.query.limit || 50), offset: Math.max(0, +req.query.offset || 0) })); } catch (e) { mailErr(res, e); }
+});
+app.get('/api/mail/msg/:id', requireAdmin, async (req, res) => {
+  try { const m = await Mail.get(req.params.id); if (!m) return res.status(404).json({ error: 'That email is gone.' });
+    if (!m.read) { m.read = true; await Mail.put(m); } res.json(m); } catch (e) { mailErr(res, e); }
+});
+app.post('/api/mail/msg/:id', requireAdmin, async (req, res) => {   // { read, starred, move: folder }
+  try {
+    const m = await Mail.get(req.params.id); if (!m) return res.status(404).json({ error: 'That email is gone.' });
+    const b = req.body || {};
+    if ('read' in b) m.read = !!b.read;
+    if ('starred' in b) m.starred = !!b.starred;
+    if (b.move === 'trash' && m.folder !== 'trash') { if (m.folder === 'scheduled') return res.status(400).json({ error: 'Cancel the scheduled send first.' }); m.prevFolder = m.folder; m.folder = 'trash'; }
+    else if (b.move === 'restore' && m.folder === 'trash') { m.folder = m.prevFolder || 'inbox'; delete m.prevFolder; }
+    await Mail.put(m); res.json({ ok: true });
+  } catch (e) { mailErr(res, e); }
+});
+app.delete('/api/mail/msg/:id', requireAdmin, async (req, res) => {
+  try { const m = await Mail.get(req.params.id); if (m && m.folder !== 'trash' && m.folder !== 'drafts') return res.status(400).json({ error: 'Move it to the bin first.' }); await Mail.removeMsg(req.params.id); res.json({ ok: true }); } catch (e) { mailErr(res, e); }
+});
+app.post('/api/mail/empty-trash', requireAdmin, async (req, res) => {
+  try { let n = 0; for (;;) { const { items } = await Mail.list({ folder: 'trash', limit: 100 }); if (!items.length) break; for (const m of items) { await Mail.removeMsg(m.id); n++; } } res.json({ ok: true, removed: n }); } catch (e) { mailErr(res, e); }
+});
+app.post('/api/mail/send', requireAdmin, async (req, res) => { try { const m = await Mail.compose(req.body || {}); res.json({ ok: true, id: m.id, folder: m.folder, scheduledAt: m.scheduledAt || null }); } catch (e) { mailErr(res, e); } });
+app.post('/api/mail/draft', requireAdmin, async (req, res) => { try { const m = await Mail.compose({ ...(req.body || {}), draft: true }); res.json({ ok: true, id: m.id }); } catch (e) { mailErr(res, e); } });
+app.post('/api/mail/cancel/:id', requireAdmin, async (req, res) => { try { const m = await Mail.cancelScheduled(req.params.id); res.json({ ok: true, id: m.id }); } catch (e) { mailErr(res, e); } });
+app.get('/api/mail/file/:id', async (req, res) => {
+  // inline pictures inside an email load without the key; they are only reachable by their random id
+  const inline = req.query.inline === '1';
+  if (!inline) { let ok = false; requireAdmin(req, { status: () => ({ json: () => { } }) }, () => { ok = true; }); if (!ok) return res.status(401).send('Wrong admin password.'); }
+  try {
+    const f = await Mail.getFile(req.params.id); if (!f) return res.status(404).send('Not found');
+    const safeType = inline && !/^image\/(png|jpe?g|gif|webp)$/i.test(f.type) ? 'application/octet-stream' : f.type;
+    res.setHeader('Content-Type', safeType || 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox");
+    res.setHeader('Content-Disposition', `${inline || req.query.view === '1' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name || 'file')}`);
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.send(Buffer.from(f.data));
+  } catch (e) { res.status(500).send('error'); }
+});
+setInterval(() => Mail.runQueue().catch(e => console.error('! Mail queue:', e.message)), 30e3);
 
 app.get('/api/config', (req, res) => {
   const { currency, checkoutMinutes, ...pub } = CFG;   // nothing secret in config.js
@@ -365,5 +423,5 @@ app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'], s
 
 process.on('uncaughtException', e => console.error('! Unexpected error (server keeps running):', e.message));
 process.on('unhandledRejection', e => console.error('! Unexpected error (server keeps running):', e && e.message));
-loadDb().then(() => app.listen(PORT, () => console.log(`Eye for an Eye tickets running on port ${PORT}${BASE_URL ? ' at ' + BASE_URL : ''}`)))
+loadDb().then(() => Mail.init()).then(() => app.listen(PORT, () => console.log(`Eye for an Eye tickets running on port ${PORT}${BASE_URL ? ' at ' + BASE_URL : ''}`)))
   .catch(e => { console.error('! Could not open the database:', e.message); process.exit(1); });

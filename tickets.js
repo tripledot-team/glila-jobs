@@ -74,7 +74,7 @@ module.exports = function makeTickets({ CFG, base, SECRET }) {
       doc.fillColor('#1d1712').font('Cond').fontSize(11).text(t, sx, y + stubW + 40, { width: stubW, align: 'center' });
       doc.fillColor('#6b5f52').font('Body').fontSize(8.5).text('Registered to your name.\nNo need to print: just give\nyour name at the door.', sx + 10, doc.y + 8, { width: stubW - 20, align: 'center' });
     }
-    doc.fillColor('#6b5f52').font('Body').fontSize(9).text('No food is allowed inside the auditorium. Food is sold outside during the break.  ·  hello@tripledot.team', 36, doc.page.height - 50, { width: W, align: 'center' });
+    doc.fillColor('#6b5f52').font('Body').fontSize(9).text('No food is allowed inside the auditorium. Food is sold outside during the break.  ·  tickets@tripledot.team', 36, doc.page.height - 50, { width: W, align: 'center' });
     doc.end();
     return done;
   }
@@ -102,12 +102,12 @@ ${o.lines.map((l, i) => { const t = ticketNo(o, i); return `<tr><td style="paddi
 <td width="150" align="center" style="padding:12px;vertical-align:middle;border-left:2px dashed #e3d9c4"><img src="${base()}/api/qr/${encodeURIComponent(qrPayload(t))}.png" width="130" height="130" alt="QR code for ticket ${t}" style="display:block;width:130px;height:130px"><div style="font:11px Arial,sans-serif;color:#7a6b5a;margin-top:4px">Personal ticket code</div></td></tr></table></td></tr>`; }).join('')}
 <tr><td style="padding:14px 28px 0;font:13px Arial,sans-serif;color:#8a1b24;line-height:1.5"><b>No need to print anything.</b> At the door, just give your name. Each ticket is registered to your name and seat, so a copy will not get anyone extra in. Please don't share your tickets.</td></tr>
 <tr><td style="padding:18px 28px 4px" align="center"><a href="${link}" style="display:inline-block;background:#8a1b24;color:#ffffff;text-decoration:none;font:bold 16px Arial,sans-serif;padding:14px 28px;border-radius:999px">View and download your tickets</a></td></tr>
-<tr><td style="padding:14px 28px 26px;font:13px Arial,sans-serif;color:#4d4236;line-height:1.55">Your tickets are also attached as a PDF, to keep on your phone.<br><br>There is a break in the middle of the film, with food sold outside. No food is allowed inside the auditorium.<br><br>Questions? Reply to this email or write to hello@tripledot.team.</td></tr>
+<tr><td style="padding:14px 28px 26px;font:13px Arial,sans-serif;color:#4d4236;line-height:1.55">Your tickets are also attached as a PDF, to keep on your phone.<br><br>There is a break in the middle of the film, with food sold outside. No food is allowed inside the auditorium.<br><br>Questions? Reply to this email or write to tickets@tripledot.team.</td></tr>
 </table></td></tr></table></body></html>`;
   }
   async function sendConfirmation(o) {
     const from = process.env.EMAIL_FROM || 'Eye for an Eye <tickets@tripledot.team>';
-    const replyTo = process.env.EMAIL_REPLY_TO || CFG.event.contactEmail || 'hello@tripledot.team';
+    const replyTo = process.env.EMAIL_REPLY_TO || CFG.event.contactEmail || 'tickets@tripledot.team';
     const link = `${base()}/tickets.html?order=${o.id}&t=${o.token}`;
     const subject = `Your tickets: Eye for an Eye, booking ${o.code}`;
     const html = emailHtml(o, link);

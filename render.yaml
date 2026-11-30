@@ -28,7 +28,9 @@ services:
         sync: false
       - key: BASE_URL
         sync: false
-      - key: BREVO_API_KEY
+      - key: RESEND_API_KEY
+        sync: false
+      - key: INBOUND_SECRET
         sync: false
       - key: EMAIL_FROM
         value: "Eye for an Eye <tickets@tripledot.team>"

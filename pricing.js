@@ -44,7 +44,7 @@
       }
     });
     BOXES.forEach(([box, cx, cy, count, h]) => {
-      const bx = X(cx), bz = Z(cy), yaw = Math.atan2(bx, bz + 3);
+      const bx0 = X(cx), bx = bx0 + Math.sign(bx0) * 1.9, bz = Z(cy), yaw = Math.atan2(bx0, bz + 3);   // set out towards the walls so no balcony hangs over a floor seat
       for (let n = 1; n <= count; n++) {
         const o = (n - (count + 1) / 2) * 0.56;
         out.push({ id: box + '-' + n, kind: 'box', box, num: n, section: 'family', x: bx + Math.cos(yaw) * o, y: h, z: bz - Math.sin(yaw) * o, yaw, bx, bz });

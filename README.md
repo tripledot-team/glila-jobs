@@ -68,4 +68,11 @@ Any Node host works, for example **Render**, **Railway** or a small VPS:
 
 Passwords are stored hashed (scrypt) and logins use signed cookies. Keep `.env` and `data/db.json` private.
 
-Questions: hello@tripledot.team
+Questions: tickets@tripledot.team
+
+## tickets@ inbox (admin → Inbox)
+
+Mail sent to tickets@tripledot.team shows up at /inbox.html (same admin password). From there you can read, reply, forward, attach files, save drafts and schedule emails up to 30 days ahead.
+
+- Sending goes through Resend (`RESEND_API_KEY`, `EMAIL_FROM`).
+- Receiving: Cloudflare Email Routing sends tickets@ to a small Cloudflare Email Worker, which posts each email to `/api/inbound`. Put the same random text in `INBOUND_SECRET` on Render and in the worker.
